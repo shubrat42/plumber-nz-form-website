@@ -11,14 +11,16 @@ function positiveInt(raw: string | undefined, fallback: number): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
 
+/**
+ * Attachments travel with the submission to the email API, and the host
+ * (Vercel) caps a request body at 4.5 MB, so the total stays at 4 MB.
+ */
 export const MAX_FILES = positiveInt(process.env.NEXT_PUBLIC_MAX_FILES, 8);
-export const MAX_FILE_MB = positiveInt(process.env.NEXT_PUBLIC_MAX_FILE_MB, 10);
-export const MAX_TOTAL_MB = positiveInt(process.env.NEXT_PUBLIC_MAX_TOTAL_MB, 32);
+export const MAX_FILE_MB = positiveInt(process.env.NEXT_PUBLIC_MAX_FILE_MB, 4);
+export const MAX_TOTAL_MB = positiveInt(process.env.NEXT_PUBLIC_MAX_TOTAL_MB, 4);
 
 export const MAX_FILE_BYTES = MAX_FILE_MB * 1024 * 1024;
 export const MAX_TOTAL_BYTES = MAX_TOTAL_MB * 1024 * 1024;
-
-export const STORAGE_BUCKET = "plumber-attachments";
 
 export const NZ_TIME_ZONE = "Pacific/Auckland";
 

@@ -79,8 +79,8 @@ export function SuccessPanel({
 
           <p className="mt-4 flex items-start gap-1.5 text-[9px] leading-4 text-muted/65">
             <ShieldIcon size={12} className="mt-px shrink-0 text-cyan-deep" />
-            Keep your reference handy if you need to follow up. Your files stay
-            private and are only accessible to our team.
+            Keep your reference handy if you need to follow up. Your details and
+            files are emailed privately to our team.
           </p>
         </div>
 

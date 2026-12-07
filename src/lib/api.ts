@@ -13,8 +13,8 @@ const buckets =
 
 /**
  * Lightweight in-memory limiter. It is per serverless instance, so it is a
- * useful first line of defence rather than a hard quota. Supabase and Vercel
- * platform protections should complement it in production.
+ * useful first line of defence rather than a hard quota. Vercel platform
+ * protections (WAF/Firewall) should complement it in production.
  */
 export function rateLimit(
   key: string,

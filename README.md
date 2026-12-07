@@ -12,8 +12,9 @@ or extra route. Every question has its own labelled input directly underneath it
 and sections are separated by clear headings. On desktop the layout pairs short
 fields to stay compact; on mobile it stacks and scrolls naturally.
 
-**Stack:** Next.js 16 (App Router) · React 19 · Tailwind CSS 4 · Supabase
-(Postgres + Storage) · Vercel.
+**Stack:** Next.js 16 (App Router) · React 19 · Tailwind CSS 4 · Resend (email
+delivery) · Vercel. There is no database and no storage service — every
+submission is emailed to the business owner with the attached files.
 
 ---
 
@@ -29,21 +30,20 @@ fields to stay compact; on mobile it stacks and scrolls naturally.
   - Website requirements — “Do you currently have a website?” (Yes/No) with a
     conditional existing-URL input, plus a preferred domain name field with the
     note that availability and registration must be checked.
-  - Optional “anything else you would like us to know?” textarea.
+  - Optional “anything else you would like to know?” textarea.
 - Multiple file upload with:
   - Drag-and-drop and repeated file picking in one submission.
   - Image thumbnails, PDF icons, file names and sizes.
   - Individual remove buttons, per-file and overall upload states.
   - Client **and** server validation of MIME type, extension, size and count.
-  - Configurable limits (defaults: 8 files, 10 MB each, 32 MB total).
-- Direct-to-Supabase signed uploads, so large photos don’t hit Vercel’s request
-  body limit and the service-role key never reaches the browser.
+  - Configurable limits (defaults: 8 files, 4 MB each, 4 MB total).
+- The whole registration — fields and files — is sent in one request and
+  delivered by email, so there is no database, bucket or signed-URL dance.
 - Server-side Zod validation, honeypot spam protection, basic rate limiting,
   same-origin checks and duplicate-submit prevention.
-- Private Storage bucket and RLS policies — no anonymous database or bucket
-  reads.
-- Loading feedback with a progress bar, inline field errors, and a success screen
-  showing the registration reference and the submission time in NZ time.
+- Loading feedback with a real upload progress bar, inline field errors, and a
+  success screen showing the registration reference and the submission time in
+  NZ time.
 - Clear-form confirmation dialog and accessible labels / keyboard navigation.
 
 Success message shown after a submission:
@@ -57,25 +57,27 @@ Success message shown after a submission:
 
 ```
 Browser
-  │  1. POST /api/uploads  (file metadata + honeypot)
+  │  POST /api/registrations   (multipart: fields JSON + files + honeypot)
   ▼
-Next.js route handler  ── validates + signs ──►  Supabase Storage
-  │                                               (private bucket)
-  │  2. PUT files to short-lived signed URLs (browser → Supabase)
-  │
-  │  3. POST /api/registrations (fields + signed upload token)
+Next.js route handler
+  │  Zod validation → file validation → HTML email with attachments
   ▼
-Next.js route handler  ── re-validates + checks files exist ──► Supabase Postgres
-                                                                 (service role)
+Resend API  ──►  owner's inbox (Reply-To = the plumber's email address)
 ```
 
-- The browser never receives `SUPABASE_SERVICE_ROLE_KEY`.
-- Upload URLs and the submission token expire after **1 hour**.
-- The signed token binds the exact storage paths to one submission; the
-  registration endpoint does not accept arbitrary paths from the client.
-- If the database insert fails, uploaded objects are removed to avoid orphans.
+- No database and no object storage: the email inbox **is** the record.
+- The API key stays server-side; the browser never sees it.
 - The submit button is disabled while a submission is in flight, and the
   endpoint rate-limits repeat submissions from the same IP.
+- If email delivery fails, the user gets a clear error and can retry; nothing is
+  silently lost except the attempt itself.
+
+### Why the 4 MB attachment limit
+
+The combined request body (form fields plus files) is capped at **4 MB** so it
+stays under the 4.5 MB request-body limit of Vercel Functions. Raising it above
+that requires moving files to object storage (the previous Supabase setup) or
+uploading them directly from the browser to a third-party service.
 
 ---
 
@@ -86,14 +88,14 @@ Requirements: Node.js 20.9+ and npm.
 ```bash
 npm install
 cp .env.example .env.local
-# fill in the Supabase values described below
+# fill in RESEND_API_KEY (see below)
 npm run dev
 ```
 
 Open <http://localhost:3000>.
 
-Without Supabase environment variables the page still renders, but submitting
-returns a friendly “temporarily unavailable” message.
+Without `RESEND_API_KEY` the page still renders, but submitting returns the
+friendly “temporarily unavailable” message.
 
 ### Scripts
 
@@ -107,136 +109,71 @@ returns a friendly “temporarily unavailable” message.
 
 ---
 
-## 2. Supabase setup
+## 2. Email setup (Resend)
 
-1. Create a project at [supabase.com](https://supabase.com). For New Zealand
-   users, choose the **Sydney** region for the lowest latency.
-2. Open **SQL Editor** and run
-   [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql).
-   This creates:
-   - The `public.plumber_registrations` table, indexes and `updated_at` trigger.
-   - The `registration_status` enum.
-   - RLS policies for staff access.
-   - The private `plumber-attachments` bucket with MIME/size limits.
-3. In **Project Settings → API**, copy:
-   - Project URL → `NEXT_PUBLIC_SUPABASE_URL`
-   - `anon` / publishable key → `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-   - `service_role` / secret key → `SUPABASE_SERVICE_ROLE_KEY`
-4. Add a long random value for `UPLOAD_SIGNING_SECRET`
-   (`openssl rand -base64 32`).
-5. Verify the bucket exists under **Storage** and is **private**. The migration
-   creates it with a 10 MB object limit and allows only JPG, PNG, WEBP and PDF.
+1. Create a free account at [resend.com](https://resend.com) **using the address
+   that should receive registrations** — it defaults to
+   `shubratphatkure25@gmail.com` in `src/lib/email.ts`.
+2. In **API Keys**, create a key with *Sending access* and copy it into
+   `RESEND_API_KEY`.
+3. That is enough to go live with the shared `onboarding@resend.dev` sender.
+   Resend only delivers that sender to the address that owns the Resend account,
+   which is exactly the owner here.
+4. **Later, when the owner has a domain** (e.g. `plumbernz.co.nz`): verify it in
+   Resend → **Domains**, then set `MAIL_FROM` to something like
+   `NZ Plumber <registrations@plumbernz.co.nz>`. Only then can registrations be
+   sent to a different address (e.g. a Gmail the owner does not sign up with).
 
-> Never expose the service-role key in client code, screenshots or `NEXT_PUBLIC_*`
-> variables. It is only imported by `src/lib/supabase/admin.ts` (server-only).
+Free plan limits: 3,000 emails/month, 100/day — far beyond what this form needs.
 
-> **Coming from the earlier enquiry version?** The original schema used an
-> `enquiries` table and `enquiry-attachments` bucket. This migration creates the
-> new objects and leaves the old ones untouched; uncomment the cleanup block at
-> the end of the file to drop them if you no longer need that data.
-
-### Staff access (optional)
-
-The API writes registrations with the service role, bypassing RLS. To read
-registrations in the Supabase dashboard or from an authenticated staff UI, give
-the staff user an `app_metadata.role` of `admin`:
-
-```sql
-update auth.users
-set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb)
-  || '{"role":"admin"}'::jsonb
-where email = 'staff@example.co.nz';
-```
-
-Then sign in as that user. The included RLS policies allow `select` and `update`
-on `plumber_registrations`, and `select`/`delete` on storage objects in the
-bucket, only for `role = "admin"`. There are deliberately **no anonymous INSERT
-policies** — the public form goes through the server API.
+Changing the recipient: set `REGISTRATION_NOTIFICATION_EMAIL` (or edit
+`DEFAULT_NOTIFICATION_EMAIL` in `src/lib/email.ts`).
 
 ---
 
 ## 3. Environment variables
 
-| Variable                        | Required | Exposure | Purpose                                       |
-| ------------------------------- | -------- | -------- | --------------------------------------------- |
-| `NEXT_PUBLIC_SUPABASE_URL`      | Yes      | Browser  | Supabase project URL                          |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Yes      | Browser  | Anon key used for signed uploads              |
-| `SUPABASE_SERVICE_ROLE_KEY`     | Yes      | Server   | Sign uploads, insert rows, verify storage     |
-| `UPLOAD_SIGNING_SECRET`         | No*      | Server   | HMAC secret for submission tokens             |
-| `NEXT_PUBLIC_MAX_FILES`         | No       | Browser  | Max attachments (default `8`)                 |
-| `NEXT_PUBLIC_MAX_FILE_MB`       | No       | Browser  | Max size per file (default `10`)              |
-| `NEXT_PUBLIC_MAX_TOTAL_MB`      | No       | Browser  | Max total upload size (default `32`)          |
+| Variable                          | Required | Exposure | Purpose                                              |
+| --------------------------------- | -------- | -------- | ---------------------------------------------------- |
+| `RESEND_API_KEY`                  | Yes      | Server   | Sends the registration email                          |
+| `REGISTRATION_NOTIFICATION_EMAIL` | No       | Server   | Owner inbox (default `shubratphatkure25@gmail.com`)   |
+| `MAIL_FROM`                       | No       | Server   | From address (default `onboarding@resend.dev` sender) |
+| `NEXT_PUBLIC_MAX_FILES`           | No       | Browser  | Max attachments (default `8`)                         |
+| `NEXT_PUBLIC_MAX_FILE_MB`         | No       | Browser  | Max size per file (default `4`)                       |
+| `NEXT_PUBLIC_MAX_TOTAL_MB`        | No       | Browser  | Max total attachment size (default `4`)               |
 
-\* Falls back to `SUPABASE_SERVICE_ROLE_KEY`, but a dedicated secret is
-recommended.
-
-If you change limits, keep the Supabase bucket `file_size_limit` in
-`0001_init.sql` in sync (or update the bucket in the dashboard). Total size and
-file count are enforced by the API.
+Keep the total at or below **4** unless you move uploads off the request body;
+see “Why the 4 MB attachment limit” above.
 
 ---
 
-## 4. Database schema
+## 4. What the owner receives
 
-`public.plumber_registrations`:
+An email per registration containing:
 
-| Column                 | Type                  | Notes                                                  |
-| ---------------------- | --------------------- | ------------------------------------------------------ |
-| `id`                   | `uuid`                | Primary key                                            |
-| `reference`            | `text`                | Generated, e.g. `REG-4F2A9C31`                         |
-| `full_name`            | `text`                | Required, 2–100 characters                             |
-| `business_name`        | `text`                | Required, 2–120 characters                             |
-| `email`                | `text`                | Required, lowercased                                   |
-| `phone`                | `text`                | Required, E.164 (`+64…`)                               |
-| `business_address`     | `text`                | Required, 5–200 characters                             |
-| `city_suburb`          | `text`                | Required                                               |
-| `services`             | `text[]`              | One or more of the 14 services                         |
-| `other_services`       | `text`                | Required only when `services` contains `Other`         |
-| `business_description` | `text`                | Required, 20–2,000 characters                          |
-| `years_experience`     | `smallint`            | Required, 0–70                                         |
-| `service_areas`        | `text`                | Required, areas/regions served                         |
-| `has_website`          | `boolean`             | Yes/No answer                                          |
-| `website_url`          | `text`                | Present only when `has_website` is true                |
-| `preferred_domain`     | `text`                | Requested domain, e.g. `xyzplumber.nz`                 |
-| `additional_info`      | `text`                | Optional, up to 2,000 characters                       |
-| `attachments`          | `jsonb`               | `[{ path, name, type, size }]`                         |
-| `status`               | `registration_status` | Defaults to `new`                                      |
-| `submitted_at`         | `timestamptz`         | Defaults to `now()`                                    |
-| `updated_at`           | `timestamptz`         | Trigger-maintained                                     |
+- Subject: `New plumber registration — <business name> (REG-XXXXXXXX)`
+- Every answered field, in a readable two-column table.
+- The submission time in New Zealand time (NZST/NZDT).
+- All uploaded files as real attachments.
+- `Reply-To` set to the plumber’s email address, so the owner can answer
+  directly from their mail client.
 
-The table enforces the conditionals in the database as well as in the app:
-
-- `other_services_requires_other` — free text is only allowed when `Other` is in
-  `services`.
-- `website_url_matches_flag` — a URL is required when `has_website` is true and
-  forbidden when it is false.
-
-Suggested status workflow: `new → reviewing → contacted → approved`, with
-`archived` for old records.
+The reference (`REG-XXXXXXXX`) is generated when the email is accepted by
+Resend and shown on the success screen, so the owner can match a plumber’s
+reference against the email subject.
 
 **Domains are never purchased or registered** by this application. The preferred
-domain is stored as a request and must be checked manually.
+domain is only recorded as a request and must be checked manually.
 
-### Attachment URLs
-
-The bucket is private, so files are stored as **paths**, not permanent public
-URLs. Staff can generate a short-lived signed URL when needed:
-
-```ts
-const { data } = await supabase.storage
-  .from("plumber-attachments")
-  .createSignedUrl(attachment.path, 60 * 60); // 1 hour
-```
-
-`attachment.path` looks like `2026/12/<uuid>.jpg`; the original filename is
-preserved separately in the database.
+Registration data lives in the owner’s mailbox. Keep an eye on the inbox quota,
+and don’t delete registrations until the enquiry is closed.
 
 ---
 
 ## 5. New Zealand specifics
 
 - **Phone:** accepts `021 123 4567`, `03 123 4567`, `+64 21 123 4567` and
-  `64 21 123 4567`, validates with `libphonenumber-js`, and stores E.164.
+  `64 21 123 4567`, validates with `libphonenumber-js`, and sends E.164.
 - **Time zone:** submission timestamps use `Pacific/Auckland` and display `NZST`
   or `NZDT` automatically.
 - **Domain placeholder:** `xyzplumber.nz`, matching NZ’s `.nz` namespace.
@@ -250,55 +187,37 @@ preserved separately in the database.
 1. Push this repository to GitHub.
 2. In Vercel, **Add New → Project** and import the repo. The framework is
    detected as Next.js; no build overrides are needed.
-3. Add the environment variables from `.env.example` for **Production**,
-   **Preview** and **Development**. Use the Supabase service key only as a
-   server-side variable.
+3. Add `RESEND_API_KEY` for **Production**, **Preview** and **Development**
+   (`REGISTRATION_NOTIFICATION_EMAIL` and `MAIL_FROM` are optional).
 4. Deploy. Vercel will run `next build`.
-5. Submit a test registration and confirm:
-   - A row appears in `public.plumber_registrations`.
-   - Files appear under `plumber-attachments/YYYY/MM/`.
-   - The success screen shows a `REG-…` reference.
+5. Submit a test registration and confirm the email arrives at the owner inbox
+   with the attachments and a `REG-…` reference.
 
 ### CLI deployment
 
 ```bash
 npm i -g vercel
 vercel link
-vercel env add NEXT_PUBLIC_SUPABASE_URL production
-vercel env add NEXT_PUBLIC_SUPABASE_ANON_KEY production
-vercel env add SUPABASE_SERVICE_ROLE_KEY production
-vercel env add UPLOAD_SIGNING_SECRET production
+vercel env add RESEND_API_KEY
 vercel --prod
 ```
 
-Repeat `vercel env add` for `preview`/`development` if required.
-
-### Supabase free-tier pausing
-
-Free-plan Supabase projects are paused after about a week of low database
-activity: submissions would then fail until the project is resumed from the
-dashboard. Projects on a **paid plan are never paused**, so upgrade the
-organisation if this form will be shared with real plumbers. Data survives a
-pause, and a paused project can be resumed for up to a year.
+Repeat `vercel env add` for each environment you use.
 
 ---
 
 ## 7. Security notes
 
-- Service-role key is used only in server route handlers (`src/app/api/*` via
-  `src/lib/supabase/admin.ts`, guarded with `server-only`).
-- Uploads use short-lived signed URLs; the bucket is private.
-- Server re-validates file metadata, field values, MIME types and the signed
-  submission token. Uploaded objects are checked for existence before insert.
-- Honeypot field (`companyWebsite`) plus server-side rejection.
-- Same-origin checks on both API endpoints.
-- In-memory rate limiting (12 upload sessions and 6 submissions per IP per 10
-  minutes) is a first line of defence. On serverless it is per instance; combine
-  it with Vercel WAF/Firewall or a durable limiter for high-traffic production.
-- No submitter IP addresses are stored. User agents are not stored by default.
-- If a database insert fails after upload, files are removed automatically.
-- For data retention, schedule a Supabase cron job or manual cleanup of old
-  registrations and their storage objects.
+- The API key is used only in the server route handler (`src/lib/email.ts`,
+  guarded with `server-only`).
+- The server re-validates every field, file MIME type, extension, size and count;
+  the honeypot (`companyWebsite`) and same-origin check block common spam paths.
+- In-memory rate limiting (6 submissions per IP per 10 minutes) is a first line of
+  defence. On serverless it is per instance; combine it with Vercel WAF/Firewall
+  for high-traffic production.
+- No submitter IP addresses are stored; nothing is written to a database.
+- Attachments are emailed rather than stored publicly, but email is not a private
+  vault: treat the owner inbox and its backups as the record of truth.
 
 ---
 
@@ -306,31 +225,29 @@ pause, and a paused project can be resumed for up to a year.
 
 - **Brand:** the placeholder name “NZ Plumber” and the copy live in
   `src/app/page.tsx`, `src/app/layout.tsx` and
-  `src/components/success-panel.tsx`. Replace them with the client’s real
-  trading name and wording.
+  `src/components/success-panel.tsx`.
 - **Colours:** design tokens are in `src/app/globals.css` under `@theme`.
-- **Services:** update `SERVICES` in `src/lib/validation.ts`, the selector follows
-  automatically, and update the `services` CHECK constraint in the migration.
-- **Limits:** environment variables plus the bucket limit in the migration.
-- **Email notifications:** no notification provider is configured. Add a Supabase
-  Database Webhook or an Edge Function if the team wants an alert per
-  registration.
+- **Services:** update `SERVICES` in `src/lib/validation.ts`; the selector follows
+  automatically.
+- **Recipient:** `REGISTRATION_NOTIFICATION_EMAIL` or
+  `DEFAULT_NOTIFICATION_EMAIL` in `src/lib/email.ts`.
+- **Limits:** the `NEXT_PUBLIC_MAX_*` variables.
 
 ---
 
 ## 9. Troubleshooting
 
-| Symptom                                            | Likely cause                                                          |
-| -------------------------------------------------- | --------------------------------------------------------------------- |
-| “Online registrations are temporarily unavailable”  | Missing/invalid Supabase env vars                                     |
-| Upload fails with 403/404                          | Bucket missing/private policy changed; rerun the migration            |
-| `new row violates row-level security policy`       | Request is not using the service role key                             |
-| Attachments upload but the insert fails            | `plumber_registrations` table/schema missing; check server logs       |
-| “Enter a domain like xyzplumber.nz”                | Domain is missing a dot or contains invalid characters                |
-| Files silently skipped                             | Wrong type/extension, over limits, or duplicate of an attached file   |
+| Symptom                                            | Likely cause                                                        |
+| -------------------------------------------------- | ------------------------------------------------------------------- |
+| “Online registrations are temporarily unavailable”  | `RESEND_API_KEY` missing for that environment                      |
+| “We couldn't send your registration just now”      | Resend rejected the send — check the function log for its response   |
+| `403 validation_error` in the logs                 | Domain not verified in Resend, or `MAIL_FROM` sender is not allowed  |
+| Email arrives, files missing                       | Attachments over the 4 MB total; the request is rejected beforehand |
+| “Enter a domain like xyzplumber.nz”                | Domain is missing a dot or contains invalid characters              |
+| Files silently skipped                             | Wrong type/extension, over limits, or duplicate of an attached file |
 
-Server-side errors are logged with the prefixes `[uploads]` and
-`[registrations]` in the Vercel function logs.
+Server-side errors are logged with the prefix `[registrations]` in the Vercel
+function logs.
 
 ---
 
@@ -339,8 +256,7 @@ Server-side errors are logged with the prefixes `[uploads]` and
 ```
 src/
   app/
-    api/registrations/route.ts  # validate fields/token, insert registration
-    api/uploads/route.ts        # validate files, issue signed upload URLs
+    api/registrations/route.ts  # validate fields + files, send the email
     globals.css                 # Tailwind theme + shared field styles
     layout.tsx                  # fonts, metadata, en-NZ
     page.tsx                    # page shell + form-only layout
@@ -351,11 +267,9 @@ src/
     success-panel.tsx           # confirmation screen
   lib/
     api.ts                      # rate limit, origin check, JSON helper
-    files.ts                    # file validation and storage paths
+    email.ts                    # Resend delivery + email template
+    files.ts                    # file validation helpers
     form-config.ts              # limits/constants
     nz.ts                       # NZ phone/date/time helpers
-    supabase/                   # server admin + browser upload clients
-    upload-token.ts             # signed submission tokens
     validation.ts               # Zod schemas and option lists
-supabase/migrations/0001_init.sql
 ```

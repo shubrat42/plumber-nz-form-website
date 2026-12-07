@@ -2,17 +2,8 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { cn } from "@/lib/cn";
-import {
-  MAX_FILES,
-  MAX_TOTAL_BYTES,
-  MAX_TOTAL_MB,
-  STORAGE_BUCKET,
-} from "@/lib/form-config";
-import {
-  resolveMimeType,
-  validateFileBatch,
-  validateFileMetadata,
-} from "@/lib/files";
+import { MAX_FILES, MAX_TOTAL_BYTES, MAX_TOTAL_MB } from "@/lib/form-config";
+import { validateFileBatch, validateFileMetadata } from "@/lib/files";
 import {
   EMPTY_FORM_VALUES,
   OTHER_SERVICE,
@@ -23,7 +14,6 @@ import {
   type RegistrationFormValues,
   type Service,
 } from "@/lib/validation";
-import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { FileUploader, type AttachmentItem } from "./file-uploader";
 import {
   SectionHeading,
@@ -43,9 +33,10 @@ import {
 
 type Phase = "idle" | "uploading" | "saving";
 
-type UploadSession = {
-  uploads: { path: string; token: string }[];
-  submissionToken: string;
+type RegistrationResponse = {
+  ok: true;
+  reference: string;
+  submittedAt: string;
 };
 
 class ApiRequestError extends Error {
@@ -58,25 +49,66 @@ class ApiRequestError extends Error {
   }
 }
 
-async function postJson<T>(url: string, payload: unknown): Promise<T> {
-  const response = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
+/**
+ * Posts the whole registration (fields plus files) as one request and reports
+ * upload progress, so no separate storage service is involved.
+ */
+function postRegistration(
+  body: FormData,
+  onUploadProgress: (fraction: number) => void,
+  onUploadComplete: () => void,
+): Promise<RegistrationResponse> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", "/api/registrations");
+    xhr.responseType = "text";
+    xhr.timeout = 60_000;
 
-  const data = (await response.json().catch(() => null)) as
-    | { error?: string; fieldErrors?: Record<string, string> }
-    | null;
+    xhr.upload.addEventListener("progress", (event) => {
+      if (event.lengthComputable && event.total > 0) {
+        onUploadProgress(event.loaded / event.total);
+      }
+    });
+    xhr.upload.addEventListener("load", onUploadComplete);
 
-  if (!response.ok) {
-    throw new ApiRequestError(
-      data?.error ?? "Something went wrong. Please try again.",
-      data?.fieldErrors,
+    xhr.addEventListener("load", () => {
+      let data: Partial<RegistrationResponse> & {
+        error?: string;
+        fieldErrors?: Record<string, string>;
+      } = {};
+      try {
+        data = JSON.parse(xhr.responseText);
+      } catch {
+        // Non-JSON replies (e.g. a platform error page) fall back to the
+        // generic message below.
+      }
+
+      if (xhr.status < 200 || xhr.status >= 300) {
+        reject(
+          new ApiRequestError(
+            data.error ?? "Something went wrong. Please try again.",
+            data.fieldErrors,
+          ),
+        );
+        return;
+      }
+
+      resolve(data as RegistrationResponse);
+    });
+
+    xhr.addEventListener("error", () =>
+      reject(
+        new Error(
+          "We couldn't reach the server. Check your connection and try again.",
+        ),
+      ),
     );
-  }
+    xhr.addEventListener("timeout", () =>
+      reject(new Error("That took too long. Please try again.")),
+    );
 
-  return data as T;
+    xhr.send(body);
+  });
 }
 
 const WEBSITE_SEGMENTS = WEBSITE_OPTIONS.map((option) => ({
@@ -103,7 +135,7 @@ export function RegistrationForm() {
   const [fileError, setFileError] = useState("");
   const [serverError, setServerError] = useState("");
   const [phase, setPhase] = useState<Phase>("idle");
-  const [uploadedCount, setUploadedCount] = useState(0);
+  const [progress, setProgress] = useState(0);
   const [receipt, setReceipt] = useState<RegistrationReceipt | null>(null);
   const [clearOpen, setClearOpen] = useState(false);
   const [honeypot, setHoneypot] = useState("");
@@ -115,14 +147,6 @@ export function RegistrationForm() {
 
   const busy = phase !== "idle";
   const showsOther = values.services.includes(OTHER_SERVICE);
-  const progress =
-    phase === "saving"
-      ? 94
-      : phase === "uploading"
-        ? attachments.length > 0
-          ? Math.max(8, Math.round((uploadedCount / attachments.length) * 88))
-          : 12
-        : 0;
 
   useEffect(() => {
     const previews = previewUrls.current;
@@ -277,7 +301,7 @@ export function RegistrationForm() {
     setFileError("");
     setServerError("");
     setPhase("idle");
-    setUploadedCount(0);
+    setProgress(0);
     setHoneypot("");
     setClearOpen(false);
   }
@@ -319,85 +343,27 @@ export function RegistrationForm() {
 
     submittingRef.current = true;
     setErrors({});
-    setPhase("uploading");
-    setUploadedCount(0);
+    setProgress(attachments.length > 0 ? 4 : 40);
+    setPhase(attachments.length > 0 ? "uploading" : "saving");
     setAttachments((current) =>
-      current.map((item) => ({ ...item, status: "ready" })),
+      current.map((item) => ({ ...item, status: "uploading" })),
     );
 
     try {
-      const session = await postJson<UploadSession>("/api/uploads", {
-        files: attachments.map((item) => ({
-          name: item.file.name,
-          type: resolveMimeType(item.file) ?? item.file.type,
-          size: item.file.size,
-        })),
-        honeypot,
-      });
-
-      if (session.uploads.length !== attachments.length) {
-        throw new Error(
-          "Your upload session was interrupted. Please try again.",
-        );
-      }
-
-      if (attachments.length > 0) {
-        const supabase = getSupabaseBrowserClient();
-        const bucket = supabase.storage.from(STORAGE_BUCKET);
-
-        for (let index = 0; index < attachments.length; index += 1) {
-          const item = attachments[index]!;
-          const upload = session.uploads[index]!;
-          const mime = resolveMimeType(item.file);
-
-          setAttachments((current) =>
-            current.map((entry) =>
-              entry.id === item.id ? { ...entry, status: "uploading" } : entry,
-            ),
-          );
-
-          const { error } = await bucket.uploadToSignedUrl(
-            upload.path,
-            upload.token,
-            item.file,
-            {
-              contentType: mime ?? "application/octet-stream",
-              upsert: false,
-            },
-          );
-
-          if (error) {
-            setAttachments((current) =>
-              current.map((entry) =>
-                entry.id === item.id ? { ...entry, status: "error" } : entry,
-              ),
-            );
-            throw new Error(
-              `We couldn't upload ${item.file.name}. Check your connection and try again.`,
-            );
-          }
-
-          setAttachments((current) =>
-            current.map((entry) =>
-              entry.id === item.id ? { ...entry, status: "done" } : entry,
-            ),
-          );
-          setUploadedCount(index + 1);
-        }
-      }
-
-      setPhase("saving");
-
       // Send the raw values: the server re-validates and normalises them.
-      const result = await postJson<{
-        ok: true;
-        reference: string;
-        submittedAt: string;
-      }>("/api/registrations", {
-        submissionToken: session.submissionToken,
-        fields: values,
-        honeypot,
-      });
+      const body = new FormData();
+      body.append("fields", JSON.stringify(values));
+      body.append("honeypot", honeypot);
+      for (const item of attachments) body.append("files", item.file);
+
+      const result = await postRegistration(
+        body,
+        (fraction) => setProgress(Math.min(90, Math.round(fraction * 90))),
+        () => {
+          setPhase("saving");
+          setProgress(94);
+        },
+      );
 
       revokePreviewUrls();
       setAttachments([]);
@@ -406,6 +372,9 @@ export function RegistrationForm() {
         submittedAt: result.submittedAt,
       });
     } catch (error) {
+      setAttachments((current) =>
+        current.map((item) => ({ ...item, status: "ready" })),
+      );
       if (error instanceof ApiRequestError) {
         setServerError(error.message);
         if (error.fieldErrors) {
@@ -422,6 +391,7 @@ export function RegistrationForm() {
     } finally {
       submittingRef.current = false;
       setPhase("idle");
+      setProgress(0);
     }
   }
 
@@ -765,13 +735,8 @@ export function RegistrationForm() {
                   <div className="mb-1.5 flex items-center justify-between gap-2 text-[9.5px] font-semibold text-muted">
                     <span aria-live="polite">
                       {phase === "saving"
-                        ? "Saving your registration securely…"
-                        : attachments.length === 0
-                          ? "Preparing your registration…"
-                          : `Uploading file ${Math.min(
-                              uploadedCount + 1,
-                              attachments.length,
-                            )} of ${attachments.length}…`}
+                        ? "Sending your registration securely…"
+                        : "Uploading your files…"}
                     </span>
                     <span className="tabular-nums text-cyan-deep">
                       {progress}%

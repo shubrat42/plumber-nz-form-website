@@ -2,8 +2,7 @@ import { z } from "zod";
 import { normaliseNzPhone } from "./nz";
 
 /**
- * Services a plumbing business can advertise. Keep this list in sync with the
- * `services` CHECK constraint in supabase/migrations/0001_init.sql.
+ * Services a plumbing business can advertise.
  */
 export const SERVICES = [
   "General Plumbing",
@@ -222,12 +221,6 @@ export const registrationFieldsSchema = z
   }));
 
 export type RegistrationFields = z.output<typeof registrationFieldsSchema>;
-
-export const registrationRequestSchema = z.object({
-  submissionToken: z.string().min(20).max(20_000),
-  fields: registrationFieldsSchema,
-  honeypot: z.string().max(500).optional().default(""),
-});
 
 /**
  * Maps Zod issues onto form field names for inline display. Request schemas

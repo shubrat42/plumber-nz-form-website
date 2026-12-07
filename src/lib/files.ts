@@ -109,16 +109,3 @@ export function validateFileBatch(files: FileMetadata[]): string | null {
 
   return null;
 }
-
-/** Storage keys contain no customer data, only a random ID and extension. */
-export function createStoragePath(mime: AllowedMimeType, date = new Date()): string {
-  const year = date.getUTCFullYear();
-  const month = String(date.getUTCMonth() + 1).padStart(2, "0");
-  return `${year}/${month}/${crypto.randomUUID()}.${ALLOWED_FILE_TYPES[mime].extension}`;
-}
-
-export function isSafeStoragePath(path: string): boolean {
-  return /^\d{4}\/\d{2}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|png|webp|pdf)$/i.test(
-    path,
-  );
-}
