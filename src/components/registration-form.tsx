@@ -15,30 +15,28 @@ import {
 } from "@/lib/files";
 import {
   EMPTY_FORM_VALUES,
-  enquiryFieldsSchema,
+  OTHER_SERVICE,
+  WEBSITE_OPTIONS,
   fieldErrorsFromZod,
-  type ContactMethod,
-  type EnquiryFormValues,
+  registrationFieldsSchema,
+  type HasWebsite,
+  type RegistrationFormValues,
   type Service,
 } from "@/lib/validation";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { FileUploader, type AttachmentItem } from "./file-uploader";
 import {
-  PROPERTY_TYPE_OPTIONS,
   SectionHeading,
   SegmentedField,
   ServiceSelector,
   TextAreaField,
   TextField,
-  UrgencySelector,
 } from "./form-controls";
-import { SuccessPanel, type EnquiryReceipt } from "./success-panel";
+import { SuccessPanel, type RegistrationReceipt } from "./success-panel";
 import {
   AlertIcon,
   ArrowRightIcon,
   LoaderIcon,
-  MailIcon,
-  PhoneIcon,
   ShieldIcon,
   TrashIcon,
 } from "./icons";
@@ -81,10 +79,10 @@ async function postJson<T>(url: string, payload: unknown): Promise<T> {
   return data as T;
 }
 
-const CONTACT_OPTIONS = [
-  { value: "Phone" as ContactMethod, label: "Phone", icon: <PhoneIcon size={12} /> },
-  { value: "Email" as ContactMethod, label: "Email", icon: <MailIcon size={12} /> },
-] as const;
+const WEBSITE_SEGMENTS = WEBSITE_OPTIONS.map((option) => ({
+  value: option,
+  label: option === "Yes" ? "Yes" : "No",
+}));
 
 function newId(): string {
   return typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -92,8 +90,11 @@ function newId(): string {
     : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-export function EnquiryForm({ minDate }: { minDate: string }) {
-  const [values, setValues] = useState<EnquiryFormValues>(() => ({
+const SECTION = "border-t border-line pt-6";
+const GRID = "mt-4 grid gap-x-4 gap-y-3 sm:grid-cols-2";
+
+export function RegistrationForm() {
+  const [values, setValues] = useState<RegistrationFormValues>(() => ({
     ...EMPTY_FORM_VALUES,
     services: [],
   }));
@@ -103,7 +104,7 @@ export function EnquiryForm({ minDate }: { minDate: string }) {
   const [serverError, setServerError] = useState("");
   const [phase, setPhase] = useState<Phase>("idle");
   const [uploadedCount, setUploadedCount] = useState(0);
-  const [receipt, setReceipt] = useState<EnquiryReceipt | null>(null);
+  const [receipt, setReceipt] = useState<RegistrationReceipt | null>(null);
   const [clearOpen, setClearOpen] = useState(false);
   const [honeypot, setHoneypot] = useState("");
 
@@ -113,6 +114,7 @@ export function EnquiryForm({ minDate }: { minDate: string }) {
   const submittingRef = useRef(false);
 
   const busy = phase !== "idle";
+  const showsOther = values.services.includes(OTHER_SERVICE);
   const progress =
     phase === "saving"
       ? 94
@@ -137,34 +139,47 @@ export function EnquiryForm({ minDate }: { minDate: string }) {
     if (!clearOpen && dialog.open) dialog.close();
   }, [clearOpen]);
 
-  function updateField<K extends keyof EnquiryFormValues>(
-    key: K,
-    value: EnquiryFormValues[K],
-  ) {
-    setValues((current) => ({ ...current, [key]: value }));
+  function clearErrors(...keys: string[]) {
     setErrors((current) => {
-      if (!current[key]) return current;
+      if (!keys.some((key) => current[key])) return current;
       const next = { ...current };
-      delete next[key];
+      for (const key of keys) delete next[key];
       return next;
     });
     setServerError("");
   }
 
+  function updateField<K extends keyof RegistrationFormValues>(
+    key: K,
+    value: RegistrationFormValues[K],
+  ) {
+    setValues((current) => ({ ...current, [key]: value }));
+    clearErrors(key);
+  }
+
   function toggleService(service: Service) {
+    setValues((current) => {
+      const selected = current.services.includes(service);
+      return {
+        ...current,
+        services: selected
+          ? current.services.filter((item) => item !== service)
+          : [...current.services, service],
+        // Drop the free-text answer when "Other" is deselected.
+        otherServices:
+          selected && service === OTHER_SERVICE ? "" : current.otherServices,
+      };
+    });
+    clearErrors("services", "otherServices");
+  }
+
+  function selectHasWebsite(value: HasWebsite) {
     setValues((current) => ({
       ...current,
-      services: current.services.includes(service)
-        ? current.services.filter((item) => item !== service)
-        : [...current.services, service],
+      hasWebsite: value,
+      websiteUrl: value === "No" ? "" : current.websiteUrl,
     }));
-    setErrors((current) => {
-      if (!current.services) return current;
-      const next = { ...current };
-      delete next.services;
-      return next;
-    });
-    setServerError("");
+    clearErrors("hasWebsite", "websiteUrl");
   }
 
   function addFiles(files: File[]) {
@@ -284,7 +299,7 @@ export function EnquiryForm({ minDate }: { minDate: string }) {
     setServerError("");
     setFileError("");
 
-    const parsed = enquiryFieldsSchema.safeParse(values);
+    const parsed = registrationFieldsSchema.safeParse(values);
     if (!parsed.success) {
       setErrors(fieldErrorsFromZod(parsed.error));
       focusFirstInvalid();
@@ -373,13 +388,14 @@ export function EnquiryForm({ minDate }: { minDate: string }) {
 
       setPhase("saving");
 
+      // Send the raw values: the server re-validates and normalises them.
       const result = await postJson<{
         ok: true;
         reference: string;
         submittedAt: string;
-      }>("/api/enquiries", {
+      }>("/api/registrations", {
         submissionToken: session.submissionToken,
-        fields: parsed.data,
+        fields: values,
         honeypot,
       });
 
@@ -417,6 +433,7 @@ export function EnquiryForm({ minDate }: { minDate: string }) {
           setReceipt(null);
           resetForm();
           requestAnimationFrame(() => {
+            window.scrollTo({ top: 0, behavior: "smooth" });
             formRef.current?.querySelector<HTMLInputElement>("input")?.focus();
           });
         }}
@@ -432,198 +449,311 @@ export function EnquiryForm({ minDate }: { minDate: string }) {
           className="h-[2px] w-full bg-gradient-to-r from-navy via-cyan-deep to-cyan-300"
         />
 
-        <form
-          ref={formRef}
-          noValidate
-          onSubmit={handleSubmit}
-          className="relative grid lg:grid-cols-[1.02fr_1.33fr_0.9fr]"
-        >
-          {/* ---------------------------------------------------------------- */}
-          {/* 01 · Customer details                                            */}
-          {/* ---------------------------------------------------------------- */}
-          <section className="border-b border-line px-5 py-5 sm:px-6 lg:border-b-0 lg:border-r lg:px-6 lg:py-5 xl:px-7">
-            <SectionHeading number="01" title="Your details" />
+        <form ref={formRef} noValidate onSubmit={handleSubmit} className="relative">
+          <div className="space-y-6 px-5 py-6 sm:px-8 sm:py-7">
+            {/* -------------------------------------------------------------- */}
+            {/* 01 · Plumber details                                           */}
+            {/* -------------------------------------------------------------- */}
+            <section>
+              <SectionHeading number="01" title="Plumber details" />
+              <div className={GRID}>
+                <TextField
+                  id="full-name"
+                  label="Full name"
+                  required
+                  name="fullName"
+                  autoComplete="name"
+                  placeholder="e.g. Aroha Williams"
+                  value={values.fullName}
+                  onChange={(event) => updateField("fullName", event.target.value)}
+                  error={errors.fullName}
+                  maxLength={100}
+                />
 
-            <div className="mt-3.5 space-y-2.5">
-              <TextField
-                id="full-name"
-                label="Full name"
-                required
-                name="fullName"
-                autoComplete="name"
-                placeholder="e.g. Aroha Williams"
-                value={values.fullName}
-                onChange={(event) => updateField("fullName", event.target.value)}
-                error={errors.fullName}
-                maxLength={100}
+                <TextField
+                  id="business-name"
+                  label="Business / company name"
+                  required
+                  name="businessName"
+                  autoComplete="organization"
+                  placeholder="e.g. Williams Plumbing Ltd"
+                  value={values.businessName}
+                  onChange={(event) =>
+                    updateField("businessName", event.target.value)
+                  }
+                  error={errors.businessName}
+                  maxLength={120}
+                />
+
+                <TextField
+                  id="email"
+                  label="Email address"
+                  required
+                  name="email"
+                  type="email"
+                  inputMode="email"
+                  autoComplete="email"
+                  placeholder="you@example.co.nz"
+                  value={values.email}
+                  onChange={(event) => updateField("email", event.target.value)}
+                  error={errors.email}
+                  maxLength={254}
+                />
+
+                <TextField
+                  id="phone"
+                  label="Contact number"
+                  required
+                  prefix="+64"
+                  name="phone"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel-national"
+                  placeholder="21 123 4567"
+                  value={values.phone}
+                  onChange={(event) => updateField("phone", event.target.value)}
+                  error={errors.phone}
+                  hint="NZ mobile or landline"
+                  maxLength={30}
+                />
+
+                <TextField
+                  id="business-address"
+                  label="Business address"
+                  required
+                  containerClassName="sm:col-span-2"
+                  name="businessAddress"
+                  autoComplete="street-address"
+                  placeholder="123 Queen Street, Auckland CBD"
+                  value={values.businessAddress}
+                  onChange={(event) =>
+                    updateField("businessAddress", event.target.value)
+                  }
+                  error={errors.businessAddress}
+                  maxLength={200}
+                />
+
+                <TextField
+                  id="city-suburb"
+                  label="City / suburb"
+                  required
+                  name="citySuburb"
+                  autoComplete="address-level2"
+                  placeholder="Grey Lynn, Auckland"
+                  value={values.citySuburb}
+                  onChange={(event) => updateField("citySuburb", event.target.value)}
+                  error={errors.citySuburb}
+                  maxLength={100}
+                />
+              </div>
+            </section>
+
+            {/* -------------------------------------------------------------- */}
+            {/* 02 · Services offered                                          */}
+            {/* -------------------------------------------------------------- */}
+            <section className={SECTION}>
+              <SectionHeading number="02" title="Services offered" />
+              <div className="mt-4 space-y-3">
+                <ServiceSelector
+                  value={values.services}
+                  onToggle={toggleService}
+                  error={errors.services}
+                />
+
+                {showsOther ? (
+                  <div className="animate-rise">
+                    <TextField
+                      id="other-services"
+                      label="Which other services do you provide?"
+                      required
+                      name="otherServices"
+                      placeholder="e.g. Solar hot water, pump servicing, septic systems"
+                      value={values.otherServices}
+                      onChange={(event) =>
+                        updateField("otherServices", event.target.value)
+                      }
+                      error={errors.otherServices}
+                      hint="You selected “Other”, so please describe the additional services you offer."
+                      maxLength={500}
+                    />
+                  </div>
+                ) : null}
+              </div>
+            </section>
+
+            {/* -------------------------------------------------------------- */}
+            {/* 03 · Business profile                                          */}
+            {/* -------------------------------------------------------------- */}
+            <section className={SECTION}>
+              <SectionHeading number="03" title="Business profile" />
+              <div className={GRID}>
+                <TextAreaField
+                  id="business-description"
+                  label="Briefly describe your business"
+                  required
+                  containerClassName="sm:col-span-2"
+                  name="businessDescription"
+                  rows={4}
+                  placeholder="Tell us what your business does, who you work for and what sets you apart."
+                  value={values.businessDescription}
+                  onChange={(event) =>
+                    updateField("businessDescription", event.target.value)
+                  }
+                  error={errors.businessDescription}
+                  maxLength={2000}
+                />
+
+                <TextField
+                  id="years-experience"
+                  label="Years of experience"
+                  required
+                  name="yearsExperience"
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={70}
+                  step={1}
+                  placeholder="e.g. 12"
+                  value={values.yearsExperience}
+                  onChange={(event) =>
+                    updateField("yearsExperience", event.target.value)
+                  }
+                  error={errors.yearsExperience}
+                  hint="Whole years, 0–70."
+                />
+
+                <TextField
+                  id="service-areas"
+                  label="Areas / regions you serve"
+                  required
+                  name="serviceAreas"
+                  placeholder="e.g. Auckland-wide, North Shore, Hamilton"
+                  value={values.serviceAreas}
+                  onChange={(event) =>
+                    updateField("serviceAreas", event.target.value)
+                  }
+                  error={errors.serviceAreas}
+                  hint="List the towns, cities or regions you cover."
+                  maxLength={300}
+                />
+              </div>
+            </section>
+
+            {/* -------------------------------------------------------------- */}
+            {/* 04 · Website requirements                                      */}
+            {/* -------------------------------------------------------------- */}
+            <section className={SECTION}>
+              <SectionHeading number="04" title="Website requirements" />
+              <div className="mt-4 space-y-3">
+                <SegmentedField<HasWebsite>
+                  legend="Do you currently have a website?"
+                  name="hasWebsite"
+                  value={values.hasWebsite}
+                  options={WEBSITE_SEGMENTS}
+                  onChange={selectHasWebsite}
+                  error={errors.hasWebsite}
+                  columnsClassName="grid-cols-2 sm:max-w-[17rem]"
+                />
+
+                {values.hasWebsite === "Yes" ? (
+                  <div className="animate-rise">
+                    <TextField
+                      id="existing-website"
+                      label="Existing website URL"
+                      required
+                      name="websiteUrl"
+                      type="url"
+                      inputMode="url"
+                      autoComplete="url"
+                      placeholder="https://www.example.co.nz"
+                      value={values.websiteUrl}
+                      onChange={(event) =>
+                        updateField("websiteUrl", event.target.value)
+                      }
+                      error={errors.websiteUrl}
+                      maxLength={255}
+                    />
+                  </div>
+                ) : null}
+
+                <TextField
+                  id="preferred-domain"
+                  label="Preferred website domain name"
+                  required
+                  name="preferredDomain"
+                  inputMode="url"
+                  autoComplete="off"
+                  placeholder="xyzplumber.nz"
+                  value={values.preferredDomain}
+                  onChange={(event) =>
+                    updateField("preferredDomain", event.target.value)
+                  }
+                  error={errors.preferredDomain}
+                  hint="Enter your preferred website domain name. Final availability and registration will need to be checked."
+                  maxLength={120}
+                />
+              </div>
+            </section>
+
+            {/* -------------------------------------------------------------- */}
+            {/* 05 · Additional information                                    */}
+            {/* -------------------------------------------------------------- */}
+            <section className={SECTION}>
+              <SectionHeading number="05" title="Additional information" badge="Optional" />
+              <div className="mt-4">
+                <TextAreaField
+                  id="additional-info"
+                  label="Is there anything else you would like us to know?"
+                  optional
+                  name="additionalInfo"
+                  rows={3}
+                  placeholder="Anything else that helps us understand your business."
+                  value={values.additionalInfo}
+                  onChange={(event) =>
+                    updateField("additionalInfo", event.target.value)
+                  }
+                  error={errors.additionalInfo}
+                  maxLength={2000}
+                />
+              </div>
+            </section>
+
+            {/* -------------------------------------------------------------- */}
+            {/* 06 · Documents + submit                                        */}
+            {/* -------------------------------------------------------------- */}
+            <section className={SECTION}>
+              <SectionHeading
+                number="06"
+                title="Supporting documents"
+                badge="Optional"
               />
 
-              <TextField
-                id="phone"
-                label="Phone number"
-                required
-                prefix="+64"
-                name="phone"
-                type="tel"
-                inputMode="tel"
-                autoComplete="tel-national"
-                placeholder="21 123 4567"
-                value={values.phone}
-                onChange={(event) => updateField("phone", event.target.value)}
-                error={errors.phone}
-                hint="NZ mobile or landline"
-                maxLength={30}
-              />
+              <div className="mt-4">
+                <FileUploader
+                  items={attachments}
+                  error={fileError}
+                  disabled={busy}
+                  onAdd={addFiles}
+                  onRemove={removeFile}
+                  label="Upload Business Documents, Photos or Other Files"
+                />
+              </div>
+            </section>
 
-              <TextField
-                id="email"
-                label="Email address"
-                required
-                name="email"
-                type="email"
-                inputMode="email"
-                autoComplete="email"
-                placeholder="you@example.co.nz"
-                value={values.email}
-                onChange={(event) => updateField("email", event.target.value)}
-                error={errors.email}
-                maxLength={254}
-              />
-
-              <TextField
-                id="address"
-                label="Property address"
-                required
-                name="propertyAddress"
-                autoComplete="street-address"
-                placeholder="123 Queen Street"
-                value={values.propertyAddress}
-                onChange={(event) =>
-                  updateField("propertyAddress", event.target.value)
-                }
-                error={errors.propertyAddress}
-                maxLength={200}
-              />
-
-              <TextField
-                id="suburb"
-                label="Suburb / City"
-                optional
-                name="suburbCity"
-                autoComplete="address-level2"
-                placeholder="Grey Lynn, Auckland"
-                value={values.suburbCity}
-                onChange={(event) => updateField("suburbCity", event.target.value)}
-                error={errors.suburbCity}
-                maxLength={100}
-              />
-
-              <SegmentedField<ContactMethod>
-                legend="Preferred contact method"
-                name="preferredContactMethod"
-                value={values.preferredContactMethod}
-                options={CONTACT_OPTIONS}
-                onChange={(value) => updateField("preferredContactMethod", value)}
-                error={errors.preferredContactMethod}
-              />
-            </div>
-          </section>
-
-          {/* ---------------------------------------------------------------- */}
-          {/* 02 · Plumbing requirements                                       */}
-          {/* ---------------------------------------------------------------- */}
-          <section className="border-b border-line px-5 py-5 sm:px-6 lg:border-b-0 lg:border-r lg:px-6 lg:py-5 xl:px-7">
-            <SectionHeading number="02" title="Plumbing requirements" />
-
-            <div className="mt-3.5 space-y-3">
-              <ServiceSelector
-                value={values.services}
-                onToggle={toggleService}
-                error={errors.services}
-              />
-
-              <SegmentedField
-                legend="Property type"
-                name="propertyType"
-                value={values.propertyType}
-                options={PROPERTY_TYPE_OPTIONS}
-                onChange={(value) => updateField("propertyType", value)}
-                error={errors.propertyType}
-                columnsClassName="grid-cols-2 sm:grid-cols-4"
-              />
-
-              <UrgencySelector
-                value={values.urgency}
-                onChange={(value) => updateField("urgency", value)}
-                error={errors.urgency}
-              />
-
-              <TextAreaField
-                id="description"
-                label="Describe the work"
-                required
-                name="description"
-                rows={2}
-                placeholder="What's happening, and how long has it been an issue?"
-                value={values.description}
-                onChange={(event) =>
-                  updateField("description", event.target.value)
-                }
-                error={errors.description}
-                maxLength={2000}
-              />
-
-              <TextField
-                id="preferred-date"
-                label="Preferred service date"
-                optional
-                labelHint="DD/MM/YYYY"
-                name="preferredDate"
-                type="date"
-                min={minDate}
-                value={values.preferredDate}
-                onChange={(event) =>
-                  updateField("preferredDate", event.target.value)
-                }
-                error={errors.preferredDate}
-              />
-            </div>
-          </section>
-
-          {/* ---------------------------------------------------------------- */}
-          {/* 03 · Attachments + submit                                        */}
-          {/* ---------------------------------------------------------------- */}
-          <section className="flex flex-col px-5 py-5 sm:px-6 lg:px-6 lg:py-5 xl:px-7">
-            <SectionHeading
-              number="03"
-              title="Photos & documents"
-              badge="Optional"
-            />
-
-            <div className="mt-3">
-              <FileUploader
-                items={attachments}
-                error={fileError}
-                disabled={busy}
-                onAdd={addFiles}
-                onRemove={removeFile}
-              />
-            </div>
-
-            <div className="mt-auto pt-3.5">
-              <p className="mb-2.5 flex items-start gap-1.5 text-[8.5px] leading-3.5 text-muted/70">
+            <div className={SECTION}>
+              <p className="mb-3 flex items-start gap-1.5 text-[9.5px] leading-4 text-muted/70">
                 <ShieldIcon
-                  size={11}
+                  size={12}
                   className="mt-px shrink-0 text-cyan-deep"
                 />
-                Your details are encrypted in transit and only shared with our
-                plumbing team.
+                Your details are encrypted in transit and are only used to review
+                your business registration.
               </p>
 
               {serverError ? (
                 <div
                   role="alert"
-                  className="mb-2.5 flex items-start gap-2 rounded-lg border border-danger/15 bg-danger/[0.055] px-2.5 py-2 text-[9.5px] font-semibold leading-4 text-danger"
+                  className="mb-3 flex items-start gap-2 rounded-lg border border-danger/15 bg-danger/[0.055] px-2.5 py-2 text-[10px] font-semibold leading-4 text-danger"
                 >
                   <AlertIcon size={13} className="mt-px shrink-0" />
                   <span>{serverError}</span>
@@ -632,12 +762,12 @@ export function EnquiryForm({ minDate }: { minDate: string }) {
 
               {busy ? (
                 <div className="mb-3">
-                  <div className="mb-1.5 flex items-center justify-between gap-2 text-[9px] font-semibold text-muted">
+                  <div className="mb-1.5 flex items-center justify-between gap-2 text-[9.5px] font-semibold text-muted">
                     <span aria-live="polite">
                       {phase === "saving"
-                        ? "Saving your enquiry securely…"
+                        ? "Saving your registration securely…"
                         : attachments.length === 0
-                          ? "Preparing your enquiry…"
+                          ? "Preparing your registration…"
                           : `Uploading file ${Math.min(
                               uploadedCount + 1,
                               attachments.length,
@@ -650,7 +780,7 @@ export function EnquiryForm({ minDate }: { minDate: string }) {
                   <div
                     className="h-1.5 overflow-hidden rounded-full bg-line"
                     role="progressbar"
-                    aria-label="Enquiry submission progress"
+                    aria-label="Registration submission progress"
                     aria-valuemin={0}
                     aria-valuemax={100}
                     aria-valuenow={progress}
@@ -674,11 +804,11 @@ export function EnquiryForm({ minDate }: { minDate: string }) {
                 {busy ? (
                   <>
                     <LoaderIcon size={15} />
-                    {phase === "saving" ? "Saving enquiry…" : "Uploading…"}
+                    {phase === "saving" ? "Submitting…" : "Uploading…"}
                   </>
                 ) : (
                   <>
-                    Submit enquiry
+                    Submit Registration
                     <ArrowRightIcon
                       size={15}
                       className="transition-transform duration-200 group-hover:translate-x-0.5"
@@ -702,9 +832,9 @@ export function EnquiryForm({ minDate }: { minDate: string }) {
                 </span>
               </div>
             </div>
-          </section>
+          </div>
 
-          {/* Honeypot: hidden from real customers and assistive technology. */}
+          {/* Honeypot: hidden from real users and assistive technology. */}
           <div
             aria-hidden="true"
             className="absolute -left-[9999px] top-0 h-px w-px overflow-hidden"
@@ -744,8 +874,8 @@ export function EnquiryForm({ minDate }: { minDate: string }) {
             Clear this form?
           </h2>
           <p className="mt-1.5 text-[11.5px] leading-5 text-muted">
-            All entered details and attached files will be removed. This can&apos;t
-            be undone.
+            All entered details and attached files will be removed. This
+            can&apos;t be undone.
           </p>
           <div className="mt-5 flex gap-2">
             <button

@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { formatNzDateTime } from "@/lib/nz";
 import { ArrowRightIcon, CheckIcon, ShieldIcon } from "./icons";
 
-export type EnquiryReceipt = {
+export type RegistrationReceipt = {
   reference: string;
   submittedAt: string;
 };
@@ -13,7 +13,7 @@ export function SuccessPanel({
   receipt,
   onReset,
 }: {
-  receipt: EnquiryReceipt;
+  receipt: RegistrationReceipt;
   onReset: () => void;
 }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -34,18 +34,19 @@ export function SuccessPanel({
           </div>
 
           <p className="mb-2 text-[9.5px] font-bold uppercase tracking-[0.2em] text-cyan-deep">
-            Enquiry received
+            Registration received
           </p>
           <h2
             ref={headingRef}
             tabIndex={-1}
             className="max-w-md text-[26px] font-extrabold leading-[1.12] tracking-[-0.035em] text-navy outline-none sm:text-[31px]"
           >
-            Thank you — your enquiry is in.
+            Thank you — your registration is in.
           </h2>
           <p className="mt-3 max-w-lg text-[13px] leading-relaxed text-muted">
-            Thank you! Your plumbing enquiry has been submitted successfully. Our
-            team will review your request and get back to you shortly.
+            Thank you! Your business information has been submitted
+            successfully. We will review your details and get back to you
+            shortly.
           </p>
 
           <div className="mt-6 grid gap-3 rounded-xl border border-line bg-mist/55 p-4 sm:grid-cols-2">
@@ -59,7 +60,7 @@ export function SuccessPanel({
             </div>
             <div>
               <p className="text-[8.5px] font-bold uppercase tracking-[0.14em] text-muted/65">
-                Received · NZ time
+                Submitted · NZ time
               </p>
               <p className="mt-1 text-[11.5px] font-semibold leading-5 text-ink">
                 {submittedAt}
@@ -72,13 +73,13 @@ export function SuccessPanel({
             onClick={onReset}
             className="mt-6 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-line bg-white px-5 text-[12px] font-bold text-navy transition hover:border-cyan/40 hover:bg-cyan-soft/40 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-cyan/25 sm:w-auto"
           >
-            Submit another enquiry
+            Submit another registration
             <ArrowRightIcon size={15} />
           </button>
 
           <p className="mt-4 flex items-start gap-1.5 text-[9px] leading-4 text-muted/65">
             <ShieldIcon size={12} className="mt-px shrink-0 text-cyan-deep" />
-            Keep your reference handy if you need to follow up. Your files remain
+            Keep your reference handy if you need to follow up. Your files stay
             private and are only accessible to our team.
           </p>
         </div>
@@ -98,16 +99,16 @@ export function SuccessPanel({
           <ol className="relative mt-5 space-y-5">
             {[
               {
-                title: "We review your details",
-                body: "A licensed plumber checks your description and photos.",
+                title: "We review your business",
+                body: "Our team reads your details, services and documents.",
+              },
+              {
+                title: "We check your domain",
+                body: "We confirm availability of the domain name you prefer.",
               },
               {
                 title: "We get in touch",
-                body: "We'll call or email using your preferred contact method.",
-              },
-              {
-                title: "We confirm a time",
-                body: "We agree on the scope, a visit window and a clear quote.",
+                body: "We contact you on the number or email you gave us.",
               },
             ].map((step, index) => (
               <li key={step.title} className="flex gap-3">
@@ -127,8 +128,8 @@ export function SuccessPanel({
           </ol>
           <div className="relative mt-8 border-t border-white/10 pt-5">
             <p className="text-[9.5px] leading-4 text-white/45">
-              Need to add something? Reply to our confirmation and your reference
-              will help us find your enquiry.
+              No domain has been purchased or registered. Nothing is charged at
+              this stage.
             </p>
           </div>
         </aside>

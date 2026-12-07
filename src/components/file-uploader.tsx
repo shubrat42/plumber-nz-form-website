@@ -34,6 +34,7 @@ type FileUploaderProps = {
   items: AttachmentItem[];
   error?: string;
   disabled?: boolean;
+  label?: string;
   onAdd: (files: File[]) => void;
   onRemove: (id: string) => void;
 };
@@ -42,6 +43,7 @@ export function FileUploader({
   items,
   error,
   disabled,
+  label,
   onAdd,
   onRemove,
 }: FileUploaderProps) {
@@ -118,10 +120,10 @@ export function FileUploader({
         </span>
 
         <p className="text-[11.5px] font-bold leading-4 text-ink">
-          {dragging ? "Drop files to attach" : "Drag photos or PDFs here"}
+          {dragging ? "Drop files to attach" : (label ?? "Drag photos or PDFs here")}
         </p>
         <p className="mt-0.5 text-[9.5px] leading-4 text-muted">
-          or{" "}
+          {label ? "Drag & drop, or " : "or "}
           <span className="font-semibold text-cyan-deep underline decoration-cyan/30 underline-offset-2">
             browse your files
           </span>

@@ -9,21 +9,21 @@ const manrope = Manrope({
 });
 
 export const metadata: Metadata = {
-  title: "Plumbing Enquiry | NZ Plumber",
+  title: "Plumber Registration | NZ Plumber",
   description:
-    "Send a plumbing enquiry to a licensed New Zealand plumber. Tell us about the job, attach photos, and request a preferred service date.",
+    "Register your New Zealand plumbing business. Share your business details, services and supporting documents in one secure form.",
   applicationName: "NZ Plumber",
   keywords: [
     "plumber",
-    "plumbing enquiry",
+    "plumber registration",
+    "plumbing business",
     "New Zealand plumber",
-    "emergency plumber",
-    "Auckland plumber",
+    "trade registration",
   ],
   openGraph: {
-    title: "Plumbing Enquiry | NZ Plumber",
+    title: "Plumber Registration | NZ Plumber",
     description:
-      "A simple, secure way to request a licensed plumber in New Zealand. Share the details and photos of the job in one step.",
+      "Register your plumbing business in New Zealand. Add your details, services and documents in a single step.",
     locale: "en_NZ",
     type: "website",
   },

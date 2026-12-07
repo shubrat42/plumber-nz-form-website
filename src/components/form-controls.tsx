@@ -7,13 +7,7 @@ import {
   type TextareaHTMLAttributes,
 } from "react";
 import { cn } from "@/lib/cn";
-import {
-  SERVICES,
-  URGENCY_LEVELS,
-  type PropertyType,
-  type Service,
-  type Urgency,
-} from "@/lib/validation";
+import { SERVICES, type Service } from "@/lib/validation";
 import { CheckIcon } from "./icons";
 
 /* -------------------------------------------------------------------------- */
@@ -269,7 +263,7 @@ export function SegmentedField<T extends string>({
 }: {
   legend: string;
   name: string;
-  value: T;
+  value: T | "";
   options: readonly SegmentOption<T>[];
   onChange: (value: T) => void;
   error?: string;
@@ -343,24 +337,24 @@ export function ServiceSelector({
     <fieldset>
       <legend className="flex w-full items-baseline justify-between gap-2 text-[11px] font-semibold leading-4 text-ink/80">
         <span>
-          Select the required services
+          Which plumbing services does your business provide?
           <span aria-hidden="true" className="ml-0.5 text-cyan">
             *
           </span>
         </span>
-        <span className="text-[8.5px] font-bold uppercase tracking-[0.1em] text-muted/60">
-          Multiple
+        <span className="hidden shrink-0 text-[8.5px] font-bold uppercase tracking-[0.1em] text-muted/60 sm:block">
+          Select all that apply
         </span>
       </legend>
 
-      <div className="mt-1.5 grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+      <div className="mt-1.5 grid grid-cols-1 gap-1.5 sm:grid-cols-2 md:grid-cols-3">
         {SERVICES.map((service) => {
           const selected = value.includes(service);
           return (
             <label
               key={service}
               className={cn(
-                "flex h-9 cursor-pointer select-none items-center gap-1.5 rounded-lg border px-2 transition duration-200 focus-within:ring-2 focus-within:ring-cyan/35 focus-within:ring-offset-1 sm:h-8",
+                "flex h-10 cursor-pointer select-none items-center gap-2 rounded-lg border px-2.5 transition duration-200 focus-within:ring-2 focus-within:ring-cyan/35 focus-within:ring-offset-1",
                 selected
                   ? "border-navy bg-navy text-white shadow-[0_2px_6px_rgba(10,34,57,0.14)]"
                   : "border-line bg-white text-ink/70 hover:border-cyan/45 hover:bg-cyan-soft/40",
@@ -386,7 +380,7 @@ export function ServiceSelector({
               >
                 <CheckIcon size={9} strokeWidth={3.5} />
               </span>
-              <span className="truncate text-[10px] font-semibold leading-none">
+              <span className="truncate text-[10.5px] font-semibold leading-none">
                 {service}
               </span>
             </label>
@@ -397,81 +391,3 @@ export function ServiceSelector({
     </fieldset>
   );
 }
-
-const URGENCY_DOT: Record<Urgency, string> = {
-  Emergency: "bg-rose-500",
-  Urgent: "bg-amber-500",
-  "Within a Few Days": "bg-cyan",
-  "Flexible / No Rush": "bg-slate-400",
-};
-
-export function UrgencySelector({
-  value,
-  onChange,
-  error,
-}: {
-  value: Urgency | "";
-  onChange: (value: Urgency) => void;
-  error?: string;
-}) {
-  const id = useId();
-  const errorId = `${id}-error`;
-
-  return (
-    <fieldset>
-      <legend className="mb-1.5 text-[11px] font-semibold leading-4 text-ink/80">
-        How urgent is it?
-        <span aria-hidden="true" className="ml-0.5 text-cyan">
-          *
-        </span>
-      </legend>
-      <div className="grid grid-cols-2 gap-1.5">
-        {URGENCY_LEVELS.map((urgency) => {
-          const selected = value === urgency;
-          return (
-            <label
-              key={urgency}
-              className={cn(
-                "flex h-9 cursor-pointer select-none items-center gap-1.5 rounded-lg border px-2.5 text-[10px] font-semibold transition duration-200 focus-within:ring-2 focus-within:ring-cyan/35 focus-within:ring-offset-1",
-                selected
-                  ? "border-navy bg-navy text-white shadow-[0_2px_6px_rgba(10,34,57,0.16)]"
-                  : "border-line bg-white text-ink/70 hover:border-cyan/45 hover:bg-cyan-soft/40",
-              )}
-            >
-              <input
-                type="radio"
-                name="urgency"
-                value={urgency}
-                checked={selected}
-                onChange={() => onChange(urgency)}
-                className="sr-only"
-                data-invalid={error ? true : undefined}
-                aria-describedby={error ? errorId : undefined}
-              />
-              <span
-                className={cn(
-                  "size-1.5 shrink-0 rounded-full",
-                  URGENCY_DOT[urgency],
-                  selected && "ring-2 ring-white/25",
-                )}
-              />
-              <span className="truncate">{urgency}</span>
-            </label>
-          );
-        })}
-      </div>
-      <FieldError id={errorId} message={error} />
-    </fieldset>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-/*  Helpers                                                                   */
-/* -------------------------------------------------------------------------- */
-
-export const PROPERTY_TYPE_OPTIONS: readonly SegmentOption<PropertyType>[] = [
-  { value: "Residential", label: "Residential" },
-  { value: "Commercial", label: "Commercial" },
-  { value: "Industrial", label: "Industrial" },
-  { value: "Other", label: "Other" },
-];

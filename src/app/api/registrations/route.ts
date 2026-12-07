@@ -8,8 +8,8 @@ import { STORAGE_BUCKET } from "@/lib/form-config";
 import { ConfigurationError, getSupabaseAdmin } from "@/lib/supabase/admin";
 import { verifySubmissionToken } from "@/lib/upload-token";
 import {
-  enquiryRequestSchema,
   fieldErrorsFromZod,
+  registrationRequestSchema,
 } from "@/lib/validation";
 
 export const runtime = "nodejs";
@@ -20,7 +20,7 @@ export async function POST(request: Request) {
   }
 
   const limit = rateLimit(
-    `enquiries:${getClientIp(request)}`,
+    `registrations:${getClientIp(request)}`,
     6,
     10 * 60 * 1000,
   );
@@ -28,7 +28,7 @@ export async function POST(request: Request) {
     return jsonResponse(
       {
         error:
-          "Too many enquiries have been submitted from this connection. Please wait a few minutes and try again.",
+          "Too many registrations have been submitted from this connection. Please wait a few minutes and try again.",
       },
       429,
       { "Retry-After": String(limit.retryAfterSeconds) },
@@ -42,7 +42,7 @@ export async function POST(request: Request) {
     return jsonResponse({ error: "Invalid request." }, 400);
   }
 
-  const parsed = enquiryRequestSchema.safeParse(body);
+  const parsed = registrationRequestSchema.safeParse(body);
   if (!parsed.success) {
     return jsonResponse(
       {
@@ -61,9 +61,9 @@ export async function POST(request: Request) {
   try {
     files = verifySubmissionToken(parsed.data.submissionToken);
   } catch (error) {
-    console.error("[enquiries] token verification failed:", error);
+    console.error("[registrations] token verification failed:", error);
     return jsonResponse(
-      { error: "Online enquiries are temporarily unavailable." },
+      { error: "Online registrations are temporarily unavailable." },
       503,
     );
   }
@@ -101,19 +101,23 @@ export async function POST(request: Request) {
     }
 
     const { data, error } = await supabase
-      .from("enquiries")
+      .from("plumber_registrations")
       .insert({
         full_name: fields.fullName,
+        business_name: fields.businessName,
         email: fields.email,
         phone: fields.phone,
-        property_address: fields.propertyAddress,
-        suburb_city: fields.suburbCity || null,
-        preferred_contact_method: fields.preferredContactMethod,
+        business_address: fields.businessAddress,
+        city_suburb: fields.citySuburb,
         services: fields.services,
-        property_type: fields.propertyType,
-        description: fields.description,
-        urgency: fields.urgency,
-        preferred_date: fields.preferredDate,
+        other_services: fields.otherServices,
+        business_description: fields.businessDescription,
+        years_experience: fields.yearsExperience,
+        service_areas: fields.serviceAreas,
+        has_website: fields.hasWebsite === "Yes",
+        website_url: fields.websiteUrl,
+        preferred_domain: fields.preferredDomain,
+        additional_info: fields.additionalInfo || null,
         attachments: files,
         status: "new",
       })
@@ -121,17 +125,17 @@ export async function POST(request: Request) {
       .single();
 
     if (error) {
-      console.error("[enquiries] insert failed:", error);
+      console.error("[registrations] insert failed:", error);
 
-      // Do not leave customer photos orphaned if the record could not be saved.
+      // Do not leave uploaded documents orphaned if the record could not be saved.
       await bucket.remove(files.map((file) => file.path)).catch((cleanupError) => {
-        console.error("[enquiries] attachment cleanup failed:", cleanupError);
+        console.error("[registrations] attachment cleanup failed:", cleanupError);
       });
 
       return jsonResponse(
         {
           error:
-            "We couldn't save your enquiry just now. Please try again in a moment.",
+            "We couldn't save your registration just now. Please try again in a moment.",
         },
         500,
       );
@@ -144,17 +148,17 @@ export async function POST(request: Request) {
     });
   } catch (error) {
     if (error instanceof ConfigurationError) {
-      console.error("[enquiries] configuration error:", error.message);
+      console.error("[registrations] configuration error:", error.message);
       return jsonResponse(
         {
           error:
-            "Online enquiries are temporarily unavailable. Please try again shortly.",
+            "Online registrations are temporarily unavailable. Please try again shortly.",
         },
         503,
       );
     }
 
-    console.error("[enquiries] unexpected error:", error);
+    console.error("[registrations] unexpected error:", error);
     return jsonResponse(
       { error: "Something went wrong. Please try again in a moment." },
       500,

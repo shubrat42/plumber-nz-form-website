@@ -1,12 +1,16 @@
-# NZ Plumber — Plumbing Enquiry Form
+# NZ Plumber — Plumber Registration Form
 
-A production-ready, single-page plumbing enquiry form for a New Zealand plumbing
-business. Customers can describe the job, choose services, set urgency and a
-preferred date, and attach multiple photos or PDFs in one submission.
+A production-ready, single-page **plumber business registration form** for a New
+Zealand–based plumbing business. The link is shared with multiple plumbers; each
+one opens it and submits their own business information, services, contact
+details, website preferences and supporting files.
 
-The interface is intentionally **form-only**: there is no marketing site,
-navigation or extra pages. On desktop the whole form is designed to fit on one
-screen; on mobile it stacks and scrolls naturally.
+It is **not** a customer enquiry form.
+
+The interface is intentionally **form-only**: there is no navbar, marketing page
+or extra route. Every question has its own labelled input directly underneath it,
+and sections are separated by clear headings. On desktop the layout pairs short
+fields to stay compact; on mobile it stacks and scrolls naturally.
 
 **Stack:** Next.js 16 (App Router) · React 19 · Tailwind CSS 4 · Supabase
 (Postgres + Storage) · Vercel.
@@ -15,28 +19,37 @@ screen; on mobile it stacks and scrolls naturally.
 
 ## Features
 
-- Single-screen, responsive enquiry form with navy/cyan styling.
-- NZ-specific phone validation (`+64`), `en-GB`-style dates (`DD/MM/YYYY`) and
-  `Pacific/Auckland` time handling (NZST/NZDT).
-- All requested fields:
-  - Full name, email, NZ phone, property address, suburb/city, preferred contact
-    method.
-  - 12 selectable plumbing services, property type, description, urgency and
-    preferred service date.
+- Single-page registration form with the existing navy/cyan design system.
+- Fields, each with its own labelled input:
+  - Full name, business/company name, email, NZ contact number (`+64`),
+    business address, city/suburb.
+  - Services offered — 14 multi-select cards, including **Other**, which reveals
+    a separate text input for additional services.
+  - Business description, years of experience (number) and areas/regions served.
+  - Website requirements — “Do you currently have a website?” (Yes/No) with a
+    conditional existing-URL input, plus a preferred domain name field with the
+    note that availability and registration must be checked.
+  - Optional “anything else you would like us to know?” textarea.
 - Multiple file upload with:
-  - Drag-and-drop and repeated file picking.
+  - Drag-and-drop and repeated file picking in one submission.
   - Image thumbnails, PDF icons, file names and sizes.
-  - Individual removal, per-file and overall upload states.
+  - Individual remove buttons, per-file and overall upload states.
   - Client **and** server validation of MIME type, extension, size and count.
   - Configurable limits (defaults: 8 files, 10 MB each, 32 MB total).
-- Direct-to-Supabase signed uploads, so large photos don't hit Vercel's request
+- Direct-to-Supabase signed uploads, so large photos don’t hit Vercel’s request
   body limit and the service-role key never reaches the browser.
-- Server-side Zod validation, honeypot spam protection, basic rate limiting and
-  same-origin checks.
+- Server-side Zod validation, honeypot spam protection, basic rate limiting,
+  same-origin checks and duplicate-submit prevention.
 - Private Storage bucket and RLS policies — no anonymous database or bucket
   reads.
-- Success screen with an enquiry reference and NZ-local submission time.
-- Clear-form confirmation, loading states, inline errors and accessible labels.
+- Loading feedback with a progress bar, inline field errors, and a success screen
+  showing the registration reference and the submission time in NZ time.
+- Clear-form confirmation dialog and accessible labels / keyboard navigation.
+
+Success message shown after a submission:
+
+> Thank you! Your business information has been submitted successfully. We will
+> review your details and get back to you shortly.
 
 ---
 
@@ -50,7 +63,7 @@ Next.js route handler  ── validates + signs ──►  Supabase Storage
   │                                               (private bucket)
   │  2. PUT files to short-lived signed URLs (browser → Supabase)
   │
-  │  3. POST /api/enquiries (fields + signed upload token)
+  │  3. POST /api/registrations (fields + signed upload token)
   ▼
 Next.js route handler  ── re-validates + checks files exist ──► Supabase Postgres
                                                                  (service role)
@@ -58,9 +71,11 @@ Next.js route handler  ── re-validates + checks files exist ──► Supaba
 
 - The browser never receives `SUPABASE_SERVICE_ROLE_KEY`.
 - Upload URLs and the submission token expire after **1 hour**.
-- The signed token binds the exact storage paths to one submission; the enquiry
-  endpoint does not accept arbitrary paths from the client.
+- The signed token binds the exact storage paths to one submission; the
+  registration endpoint does not accept arbitrary paths from the client.
 - If the database insert fails, uploaded objects are removed to avoid orphans.
+- The submit button is disabled while a submission is in flight, and the
+  endpoint rate-limits repeat submissions from the same IP.
 
 ---
 
@@ -82,12 +97,12 @@ returns a friendly “temporarily unavailable” message.
 
 ### Scripts
 
-| Command             | Purpose                          |
-| ------------------- | -------------------------------- |
-| `npm run dev`       | Start the local dev server       |
-| `npm run build`     | Production build                 |
-| `npm run start`     | Run the production build         |
-| `npm run lint`      | ESLint                           |
+| Command             | Purpose                           |
+| ------------------- | --------------------------------- |
+| `npm run dev`       | Start the local dev server        |
+| `npm run build`     | Production build                  |
+| `npm run start`     | Run the production build          |
+| `npm run lint`      | ESLint                            |
 | `npm run typecheck` | TypeScript check (`tsc --noEmit`) |
 
 ---
@@ -95,14 +110,14 @@ returns a friendly “temporarily unavailable” message.
 ## 2. Supabase setup
 
 1. Create a project at [supabase.com](https://supabase.com). For New Zealand
-   customers, choose the **Sydney** region for the lowest latency.
+   users, choose the **Sydney** region for the lowest latency.
 2. Open **SQL Editor** and run
    [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql).
    This creates:
-   - The `public.enquiries` table, indexes and `updated_at` trigger.
-   - The `enquiry_status` enum.
+   - The `public.plumber_registrations` table, indexes and `updated_at` trigger.
+   - The `registration_status` enum.
    - RLS policies for staff access.
-   - The private `enquiry-attachments` bucket with MIME/size limits.
+   - The private `plumber-attachments` bucket with MIME/size limits.
 3. In **Project Settings → API**, copy:
    - Project URL → `NEXT_PUBLIC_SUPABASE_URL`
    - `anon` / publishable key → `NEXT_PUBLIC_SUPABASE_ANON_KEY`
@@ -115,11 +130,16 @@ returns a friendly “temporarily unavailable” message.
 > Never expose the service-role key in client code, screenshots or `NEXT_PUBLIC_*`
 > variables. It is only imported by `src/lib/supabase/admin.ts` (server-only).
 
+> **Coming from the earlier enquiry version?** The original schema used an
+> `enquiries` table and `enquiry-attachments` bucket. This migration creates the
+> new objects and leaves the old ones untouched; uncomment the cleanup block at
+> the end of the file to drop them if you no longer need that data.
+
 ### Staff access (optional)
 
-The API writes enquiries with the service role, bypassing RLS. To read enquiries
-in the Supabase dashboard or from an authenticated staff UI, give the staff user
-an `app_metadata.role` of `admin`:
+The API writes registrations with the service role, bypassing RLS. To read
+registrations in the Supabase dashboard or from an authenticated staff UI, give
+the staff user an `app_metadata.role` of `admin`:
 
 ```sql
 update auth.users
@@ -129,26 +149,23 @@ where email = 'staff@example.co.nz';
 ```
 
 Then sign in as that user. The included RLS policies allow `select` and `update`
-on `enquiries`, and `select`/`delete` on storage objects in the bucket, only for
-`role = "admin"`. There are deliberately **no anonymous INSERT policies** — the
-public form goes through the server API.
-
-If you do not need dashboard access, leave everything as-is; the service role
-still works.
+on `plumber_registrations`, and `select`/`delete` on storage objects in the
+bucket, only for `role = "admin"`. There are deliberately **no anonymous INSERT
+policies** — the public form goes through the server API.
 
 ---
 
 ## 3. Environment variables
 
-| Variable                        | Required | Exposure | Purpose                                            |
-| ------------------------------- | -------- | -------- | -------------------------------------------------- |
-| `NEXT_PUBLIC_SUPABASE_URL`      | Yes      | Browser  | Supabase project URL                               |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Yes      | Browser  | Anon key used for signed uploads                   |
-| `SUPABASE_SERVICE_ROLE_KEY`     | Yes      | Server   | Sign uploads, insert enquiries, verify storage      |
-| `UPLOAD_SIGNING_SECRET`         | No*      | Server   | HMAC secret for submission tokens                  |
-| `NEXT_PUBLIC_MAX_FILES`         | No       | Browser  | Max attachments (default `8`)                      |
-| `NEXT_PUBLIC_MAX_FILE_MB`       | No       | Browser  | Max size per file (default `10`)                   |
-| `NEXT_PUBLIC_MAX_TOTAL_MB`      | No       | Browser  | Max total upload size (default `32`)               |
+| Variable                        | Required | Exposure | Purpose                                       |
+| ------------------------------- | -------- | -------- | --------------------------------------------- |
+| `NEXT_PUBLIC_SUPABASE_URL`      | Yes      | Browser  | Supabase project URL                          |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Yes      | Browser  | Anon key used for signed uploads              |
+| `SUPABASE_SERVICE_ROLE_KEY`     | Yes      | Server   | Sign uploads, insert rows, verify storage     |
+| `UPLOAD_SIGNING_SECRET`         | No*      | Server   | HMAC secret for submission tokens             |
+| `NEXT_PUBLIC_MAX_FILES`         | No       | Browser  | Max attachments (default `8`)                 |
+| `NEXT_PUBLIC_MAX_FILE_MB`       | No       | Browser  | Max size per file (default `10`)              |
+| `NEXT_PUBLIC_MAX_TOTAL_MB`      | No       | Browser  | Max total upload size (default `32`)          |
 
 \* Falls back to `SUPABASE_SERVICE_ROLE_KEY`, but a dedicated secret is
 recommended.
@@ -161,30 +178,44 @@ file count are enforced by the API.
 
 ## 4. Database schema
 
-`public.enquiries`:
+`public.plumber_registrations`:
 
-| Column                     | Type               | Notes                                        |
-| -------------------------- | ------------------ | -------------------------------------------- |
-| `id`                       | `uuid`             | Primary key                                  |
-| `reference`                | `text`             | Generated, e.g. `ENQ-4F2A9C31`               |
-| `full_name`                | `text`             | Required, 2–100 characters                   |
-| `email`                    | `text`             | Required, lowercased                         |
-| `phone`                    | `text`             | Required, E.164 (`+64…`)                     |
-| `property_address`         | `text`             | Required                                     |
-| `suburb_city`              | `text`             | Optional                                     |
-| `preferred_contact_method` | `text`             | `Phone` or `Email`                           |
-| `services`                 | `text[]`           | One or more of the 12 services               |
-| `property_type`            | `text`             | Residential / Commercial / Industrial / Other |
-| `description`              | `text`             | 10–2,000 characters                          |
-| `urgency`                  | `text`             | Emergency / Urgent / Within a Few Days / Flexible |
-| `preferred_date`           | `date`             | Optional, NZ local date                      |
-| `attachments`              | `jsonb`            | `[{ path, name, type, size }]`               |
-| `status`                   | `enquiry_status`   | Defaults to `new`                            |
-| `submitted_at`             | `timestamptz`      | Defaults to `now()`                          |
-| `updated_at`               | `timestamptz`      | Trigger-maintained                           |
+| Column                 | Type                  | Notes                                                  |
+| ---------------------- | --------------------- | ------------------------------------------------------ |
+| `id`                   | `uuid`                | Primary key                                            |
+| `reference`            | `text`                | Generated, e.g. `REG-4F2A9C31`                         |
+| `full_name`            | `text`                | Required, 2–100 characters                             |
+| `business_name`        | `text`                | Required, 2–120 characters                             |
+| `email`                | `text`                | Required, lowercased                                   |
+| `phone`                | `text`                | Required, E.164 (`+64…`)                               |
+| `business_address`     | `text`                | Required, 5–200 characters                             |
+| `city_suburb`          | `text`                | Required                                               |
+| `services`             | `text[]`              | One or more of the 14 services                         |
+| `other_services`       | `text`                | Required only when `services` contains `Other`         |
+| `business_description` | `text`                | Required, 20–2,000 characters                          |
+| `years_experience`     | `smallint`            | Required, 0–70                                         |
+| `service_areas`        | `text`                | Required, areas/regions served                         |
+| `has_website`          | `boolean`             | Yes/No answer                                          |
+| `website_url`          | `text`                | Present only when `has_website` is true                |
+| `preferred_domain`     | `text`                | Requested domain, e.g. `xyzplumber.nz`                 |
+| `additional_info`      | `text`                | Optional, up to 2,000 characters                       |
+| `attachments`          | `jsonb`               | `[{ path, name, type, size }]`                         |
+| `status`               | `registration_status` | Defaults to `new`                                      |
+| `submitted_at`         | `timestamptz`         | Defaults to `now()`                                    |
+| `updated_at`           | `timestamptz`         | Trigger-maintained                                     |
 
-Suggested status workflow: `new → reviewing → scheduled → completed`, with
+The table enforces the conditionals in the database as well as in the app:
+
+- `other_services_requires_other` — free text is only allowed when `Other` is in
+  `services`.
+- `website_url_matches_flag` — a URL is required when `has_website` is true and
+  forbidden when it is false.
+
+Suggested status workflow: `new → reviewing → contacted → approved`, with
 `archived` for old records.
+
+**Domains are never purchased or registered** by this application. The preferred
+domain is stored as a request and must be checked manually.
 
 ### Attachment URLs
 
@@ -193,12 +224,12 @@ URLs. Staff can generate a short-lived signed URL when needed:
 
 ```ts
 const { data } = await supabase.storage
-  .from("enquiry-attachments")
+  .from("plumber-attachments")
   .createSignedUrl(attachment.path, 60 * 60); // 1 hour
 ```
 
-`attachment.path` looks like `2026/12/<uuid>.jpg`; the original customer filename
-is preserved separately in the database.
+`attachment.path` looks like `2026/12/<uuid>.jpg`; the original filename is
+preserved separately in the database.
 
 ---
 
@@ -206,12 +237,11 @@ is preserved separately in the database.
 
 - **Phone:** accepts `021 123 4567`, `03 123 4567`, `+64 21 123 4567` and
   `64 21 123 4567`, validates with `libphonenumber-js`, and stores E.164.
-- **Dates:** the date picker stores ISO `YYYY-MM-DD`; the interface labels it
-  `DD/MM/YYYY`; the server rejects dates before today in New Zealand.
-- **Time zone:** success timestamps use `Pacific/Auckland` and display `NZST` or
-  `NZDT` automatically.
+- **Time zone:** submission timestamps use `Pacific/Auckland` and display `NZST`
+  or `NZDT` automatically.
+- **Domain placeholder:** `xyzplumber.nz`, matching NZ’s `.nz` namespace.
 - **Locale:** `lang="en-NZ"`, `en_NZ` Open Graph locale, NZD-style copy.
-- **Country code:** the phone field has a fixed `+64` prefix.
+- **Country code:** the contact number field has a fixed `+64` prefix.
 
 ---
 
@@ -224,10 +254,10 @@ is preserved separately in the database.
    **Preview** and **Development**. Use the Supabase service key only as a
    server-side variable.
 4. Deploy. Vercel will run `next build`.
-5. Submit a test enquiry and confirm:
-   - A row appears in `public.enquiries`.
-   - Files appear under `enquiry-attachments/YYYY/MM/`.
-   - The success screen shows a reference.
+5. Submit a test registration and confirm:
+   - A row appears in `public.plumber_registrations`.
+   - Files appear under `plumber-attachments/YYYY/MM/`.
+   - The success screen shows a `REG-…` reference.
 
 ### CLI deployment
 
@@ -243,6 +273,14 @@ vercel --prod
 
 Repeat `vercel env add` for `preview`/`development` if required.
 
+### Supabase free-tier pausing
+
+Free-plan Supabase projects are paused after about a week of low database
+activity: submissions would then fail until the project is resumed from the
+dashboard. Projects on a **paid plan are never paused**, so upgrade the
+organisation if this form will be shared with real plumbers. Data survives a
+pause, and a paused project can be resumed for up to a year.
+
 ---
 
 ## 7. Security notes
@@ -257,42 +295,42 @@ Repeat `vercel env add` for `preview`/`development` if required.
 - In-memory rate limiting (12 upload sessions and 6 submissions per IP per 10
   minutes) is a first line of defence. On serverless it is per instance; combine
   it with Vercel WAF/Firewall or a durable limiter for high-traffic production.
-- No customer IP addresses are stored. User agents are not stored by default.
+- No submitter IP addresses are stored. User agents are not stored by default.
 - If a database insert fails after upload, files are removed automatically.
-- For customer data retention, schedule a Supabase cron job or manual cleanup of
-  old enquiries and their storage objects.
+- For data retention, schedule a Supabase cron job or manual cleanup of old
+  registrations and their storage objects.
 
 ---
 
 ## 8. Customising
 
-- **Brand:** the placeholder name “NZ Plumber”, copy and licensing claims live in
-  `src/app/page.tsx`, `src/app/layout.tsx` and `src/components/success-panel.tsx`.
-  Replace them with the client's real trading name and credentials.
+- **Brand:** the placeholder name “NZ Plumber” and the copy live in
+  `src/app/page.tsx`, `src/app/layout.tsx` and
+  `src/components/success-panel.tsx`. Replace them with the client’s real
+  trading name and wording.
 - **Colours:** design tokens are in `src/app/globals.css` under `@theme`.
-- **Services/urgency/property types:** update the arrays in
-  `src/lib/validation.ts`, the service chips follow automatically, and update the
-  database `CHECK` constraints in the migration.
+- **Services:** update `SERVICES` in `src/lib/validation.ts`, the selector follows
+  automatically, and update the `services` CHECK constraint in the migration.
 - **Limits:** environment variables plus the bucket limit in the migration.
-- **Email notifications:** the stack optionally supports Resend, but no
-  notification provider is configured. Add a Supabase Database Webhook or an
-  Edge Function if the team wants email alerts.
+- **Email notifications:** no notification provider is configured. Add a Supabase
+  Database Webhook or an Edge Function if the team wants an alert per
+  registration.
 
 ---
 
 ## 9. Troubleshooting
 
-| Symptom                                        | Likely cause                                                      |
-| ---------------------------------------------- | ----------------------------------------------------------------- |
-| “Online enquiries are temporarily unavailable” | Missing/invalid Supabase env vars                                 |
-| Upload fails with 403/404                      | Bucket missing/private policy changed; rerun the migration        |
-| `new row violates row-level security policy`   | Request is not using the service role key                         |
-| Attachments upload but enquiry insert fails    | `enquiries` table/schema missing; check server logs               |
-| Date rejected                                  | Chosen date is before today in `Pacific/Auckland`                 |
-| Files silently skipped                         | Wrong type/extension, over limits, or duplicate of an attached file |
+| Symptom                                            | Likely cause                                                          |
+| -------------------------------------------------- | --------------------------------------------------------------------- |
+| “Online registrations are temporarily unavailable”  | Missing/invalid Supabase env vars                                     |
+| Upload fails with 403/404                          | Bucket missing/private policy changed; rerun the migration            |
+| `new row violates row-level security policy`       | Request is not using the service role key                             |
+| Attachments upload but the insert fails            | `plumber_registrations` table/schema missing; check server logs       |
+| “Enter a domain like xyzplumber.nz”                | Domain is missing a dot or contains invalid characters                |
+| Files silently skipped                             | Wrong type/extension, over limits, or duplicate of an attached file   |
 
-Server-side errors are logged with the prefixes `[uploads]` and `[enquiries]` in
-the Vercel function logs.
+Server-side errors are logged with the prefixes `[uploads]` and
+`[registrations]` in the Vercel function logs.
 
 ---
 
@@ -301,23 +339,23 @@ the Vercel function logs.
 ```
 src/
   app/
-    api/enquiries/route.ts   # validate fields/token, insert enquiry
-    api/uploads/route.ts     # validate files, issue signed upload URLs
-    globals.css              # Tailwind theme + shared field styles
-    layout.tsx               # fonts, metadata, en-NZ
-    page.tsx                 # page shell + form-only layout
+    api/registrations/route.ts  # validate fields/token, insert registration
+    api/uploads/route.ts        # validate files, issue signed upload URLs
+    globals.css                 # Tailwind theme + shared field styles
+    layout.tsx                  # fonts, metadata, en-NZ
+    page.tsx                    # page shell + form-only layout
   components/
-    enquiry-form.tsx         # form state, validation, submit orchestration
-    file-uploader.tsx        # drag/drop, thumbnails, removal
-    form-controls.tsx        # reusable fields and selectors
-    success-panel.tsx        # confirmation screen
+    registration-form.tsx       # form state, validation, submit orchestration
+    file-uploader.tsx           # drag/drop, thumbnails, removal
+    form-controls.tsx           # reusable fields and selectors
+    success-panel.tsx           # confirmation screen
   lib/
-    api.ts                   # rate limit, origin check, JSON helper
-    files.ts                 # file validation and storage paths
-    form-config.ts           # limits/constants
-    nz.ts                    # NZ phone/date/time helpers
-    supabase/                # server admin + browser upload clients
-    upload-token.ts          # signed submission tokens
-    validation.ts            # Zod schemas and option lists
+    api.ts                      # rate limit, origin check, JSON helper
+    files.ts                    # file validation and storage paths
+    form-config.ts              # limits/constants
+    nz.ts                       # NZ phone/date/time helpers
+    supabase/                   # server admin + browser upload clients
+    upload-token.ts             # signed submission tokens
+    validation.ts               # Zod schemas and option lists
 supabase/migrations/0001_init.sql
 ```

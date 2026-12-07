@@ -1,5 +1,5 @@
 /**
- * Central configuration for the enquiry form.
+ * Central configuration for the plumber registration form.
  *
  * Limits are read from NEXT_PUBLIC_* environment variables so the same values
  * are available in the browser (for instant feedback) and on the server (for
@@ -18,7 +18,7 @@ export const MAX_TOTAL_MB = positiveInt(process.env.NEXT_PUBLIC_MAX_TOTAL_MB, 32
 export const MAX_FILE_BYTES = MAX_FILE_MB * 1024 * 1024;
 export const MAX_TOTAL_BYTES = MAX_TOTAL_MB * 1024 * 1024;
 
-export const STORAGE_BUCKET = "enquiry-attachments";
+export const STORAGE_BUCKET = "plumber-attachments";
 
 export const NZ_TIME_ZONE = "Pacific/Auckland";
 
