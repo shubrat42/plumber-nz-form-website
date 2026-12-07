@@ -98,29 +98,6 @@
     background-size: 44px 44px;
     mask-image: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, 0.55) 52%, transparent 92%);
   }
-
-  .thin-scrollbar {
-    scrollbar-width: thin;
-    scrollbar-color: rgba(101, 124, 143, 0.32) transparent;
-  }
-
-  .thin-scrollbar::-webkit-scrollbar {
-    width: 5px;
-    height: 5px;
-  }
-
-  .thin-scrollbar::-webkit-scrollbar-track {
-    background: transparent;
-  }
-
-  .thin-scrollbar::-webkit-scrollbar-thumb {
-    border-radius: 999px;
-    background: rgba(101, 124, 143, 0.3);
-  }
-
-  .thin-scrollbar::-webkit-scrollbar-thumb:hover {
-    background: rgba(101, 124, 143, 0.5);
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

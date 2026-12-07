@@ -91,7 +91,7 @@ function newId(): string {
 }
 
 const SECTION = "border-t border-line pt-6";
-const GRID = "mt-4 grid gap-x-4 gap-y-3 sm:grid-cols-2";
+const GRID = "mt-4 grid gap-4 sm:grid-cols-2";
 
 export function RegistrationForm() {
   const [values, setValues] = useState<RegistrationFormValues>(() => ({
@@ -553,7 +553,7 @@ export function RegistrationForm() {
             {/* -------------------------------------------------------------- */}
             <section className={SECTION}>
               <SectionHeading number="02" title="Services offered" />
-              <div className="mt-4 space-y-3">
+              <div className="mt-4 space-y-4">
                 <ServiceSelector
                   value={values.services}
                   onToggle={toggleService}
@@ -567,7 +567,7 @@ export function RegistrationForm() {
                       label="Which other services do you provide?"
                       required
                       name="otherServices"
-                      placeholder="e.g. Solar hot water, pump servicing, septic systems"
+                      placeholder="e.g. Solar hot water, pump servicing"
                       value={values.otherServices}
                       onChange={(event) =>
                         updateField("otherServices", event.target.value)
@@ -627,7 +627,7 @@ export function RegistrationForm() {
                   label="Areas / regions you serve"
                   required
                   name="serviceAreas"
-                  placeholder="e.g. Auckland-wide, North Shore, Hamilton"
+                  placeholder="e.g. Auckland-wide, North Shore"
                   value={values.serviceAreas}
                   onChange={(event) =>
                     updateField("serviceAreas", event.target.value)
@@ -644,7 +644,7 @@ export function RegistrationForm() {
             {/* -------------------------------------------------------------- */}
             <section className={SECTION}>
               <SectionHeading number="04" title="Website requirements" />
-              <div className="mt-4 space-y-3">
+              <div className="mt-4 space-y-4">
                 <SegmentedField<HasWebsite>
                   legend="Do you currently have a website?"
                   name="hasWebsite"

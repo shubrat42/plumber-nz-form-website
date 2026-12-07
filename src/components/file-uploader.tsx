@@ -156,7 +156,7 @@ export function FileUploader({
             </span>
           </div>
 
-          <ul className="thin-scrollbar max-h-[154px] space-y-1.5 overflow-y-auto pr-1">
+          <ul className="space-y-1.5">
             {items.map((item) => (
               <li
                 key={item.id}
